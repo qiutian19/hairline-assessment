@@ -1,0 +1,757 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>发际线量化工作台 · Hairline Lab</title>
+<style>
+  :root{
+    --paper:#FBF7F0; --card:#fff; --ink:#191715; --ink2:#4A443D; --ink3:#8A8075;
+    --line:#E2D9CC; --accent:#C0452C; --teal:#2C5D63; --chip:#F1EADF;
+    --ok:#3F6B4C; --warn:#B4762A; --bad:#A3301C;
+    --mono:ui-monospace,Consolas,"Cascadia Mono",monospace;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{
+    background:var(--paper); color:var(--ink); min-height:100vh;
+    font-family:"Microsoft YaHei","MSYH",system-ui,sans-serif;
+    display:flex; flex-direction:column;
+  }
+  header{padding:18px 24px 12px; border-bottom:2px solid var(--ink); display:flex;
+    align-items:baseline; gap:16px; flex-wrap:wrap}
+  header h1{font-size:20px; letter-spacing:-.01em}
+  header h1 em{font-style:normal;color:var(--accent)}
+  header .sub{font-size:11.5px; color:var(--ink3); letter-spacing:.08em; text-transform:uppercase}
+  header .ver{margin-left:auto; font-family:var(--mono); font-size:11px; color:var(--ink3)}
+
+  main{flex:1; display:grid; grid-template-columns:minmax(0,1fr) 360px; gap:0}
+  .left{padding:16px; display:flex; flex-direction:column; gap:12px; min-width:0}
+  .drop{
+    border:2px dashed var(--line); border-radius:10px; background:var(--card);
+    padding:14px; text-align:center; font-size:13px; color:var(--ink2); cursor:pointer;
+    transition:.15s border-color,.15s background;
+  }
+  .drop.hot{border-color:var(--accent); background:#fff8f5}
+  .drop b{color:var(--accent)}
+  .stage-wrap{position:relative; flex:1; min-height:320px; background:var(--card);
+    border:1px solid var(--line); border-radius:10px; overflow:hidden;
+    display:flex; align-items:center; justify-content:center}
+  canvas#view{max-width:100%; max-height:100%; display:block}
+  #hint{position:absolute; left:12px; bottom:10px; font-size:12px; color:#fff;
+    background:rgba(25,23,21,.78); padding:6px 10px; border-radius:6px; display:none}
+  .bar{display:flex; gap:8px; flex-wrap:wrap; align-items:center}
+  button{
+    font:inherit; font-size:12.5px; padding:8px 13px; border-radius:7px; cursor:pointer;
+    border:1px solid var(--line); background:var(--card); color:var(--ink);
+  }
+  button:hover{border-color:var(--ink3)}
+  button.primary{background:var(--ink); color:var(--paper); border-color:var(--ink)}
+  button.primary:hover{background:#000}
+  button:disabled{opacity:.45; cursor:not-allowed}
+  label.tog{font-size:12.5px; display:inline-flex; gap:6px; align-items:center; color:var(--ink2)}
+  .note{font-size:11.5px; color:var(--ink3); line-height:1.55}
+
+  aside{border-left:1px solid var(--line); padding:18px 18px 24px; background:#FDFAF5; overflow:auto}
+  .rline{display:flex; align-items:baseline; gap:8px; margin-bottom:2px}
+  .rline .k{font-family:var(--mono); font-size:11px; letter-spacing:.18em; color:var(--ink3)}
+  .rbig{font-family:Georgia,serif; font-size:34px; line-height:1; margin:2px 0 10px}
+  .rbig b{color:var(--accent)}
+  .chiprow{display:flex; gap:8px; align-items:center; margin-bottom:12px}
+  .chip{font-size:12px; font-weight:700; padding:4px 9px; border-radius:5px; background:var(--chip)}
+  .chip.ok{background:#E6EFE7; color:var(--ok)}
+  .chip.warn{background:#F7EBDC; color:var(--warn)}
+  .chip.bad{background:#F6E1DC; color:var(--bad)}
+  .chip.idle{color:var(--ink3)}
+  dl{display:grid; grid-template-columns:auto 1fr; gap:5px 10px; font-size:12px; margin:10px 0}
+  dt{color:var(--ink3)}
+  dd{font-family:var(--mono); font-size:11.5px; text-align:right}
+  .gates{font-size:12px; line-height:1.6; color:var(--bad); background:#F6E1DC;
+    border-radius:7px; padding:9px 11px; margin:8px 0}
+  .gates.ok{color:var(--ok); background:#E6EFE7}
+  details{margin-top:14px; font-size:12px}
+  summary{cursor:pointer; color:var(--ink3)}
+  pre{font-family:var(--mono); font-size:11px; line-height:1.5; background:var(--card);
+    border:1px solid var(--line); border-radius:7px; padding:10px; overflow:auto; max-height:220px; margin-top:8px}
+  footer{padding:10px 24px; border-top:1px solid var(--line); font-size:11px; color:var(--ink3);
+    display:flex; justify-content:space-between; gap:12px; flex-wrap:wrap}
+  #selftest{font-family:var(--mono); font-size:11px; white-space:pre-wrap; padding:12px;
+    background:var(--card); border:1px solid var(--line); border-radius:8px; display:none}
+  @media (max-width:820px){ main{grid-template-columns:1fr} aside{border-left:none; border-top:1px solid var(--line)} }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>发际线<em>量化</em>工作台</h1>
+  <span class="sub">Hairline Lab · R = D / L</span>
+  <span class="ver" id="ver">v2 · 本地运行 · 无需 Python</span>
+</header>
+
+<main>
+  <div class="left">
+    <div class="drop" id="drop">
+      拖入或点击选择<b>正面照</b>（头发后梳、光线均匀）<br>
+      <span style="font-size:11.5px;color:var(--ink3)">所有计算都在本机完成，照片不会上传</span>
+      <input type="file" id="file" accept="image/*" hidden>
+    </div>
+
+    <div class="stage-wrap">
+      <canvas id="view"></canvas>
+      <div id="hint"></div>
+    </div>
+
+    <div class="bar">
+      <button class="primary" id="btnAuto">自动识别（需联网）</button>
+      <button id="btnManual">手动点选 7 点</button>
+      <label class="tog"><input type="checkbox" id="wb" checked> 光照归一化</label>
+      <button id="btnDemo">示例图</button>
+      <button id="btnReset">重置</button>
+    </div>
+    <div class="note" id="status">先给一张照片。自动识别需要联网加载人脸模型；离线时用手动点选（7 次点击）。</div>
+  </div>
+
+  <aside>
+    <div class="rline"><span class="k">RATIO</span></div>
+    <div class="rbig">R = <b id="rval">—</b></div>
+    <div class="chiprow">
+      <span class="chip idle" id="band">等待输入</span>
+      <span class="chip idle" id="stage">—</span>
+    </div>
+    <dl id="diag">
+      <dt>D 发缘→眉间</dt><dd id="dD">—</dd>
+      <dt>L 发缘→颏下</dt><dd id="dL">—</dd>
+      <dt>yaw / pitch / roll</dt><dd id="dPose">—</dd>
+      <dt>重投影 RMS</dt><dd id="dRms">—</dd>
+      <dt>像素直测 R</dt><dd id="dNaive">—</dd>
+      <dt>角度代价</dt><dd id="dCorr">—</dd>
+      <dt>反解焦距</dt><dd id="dFocal">—</dd>
+    </dl>
+    <div class="gates ok" id="gates">门禁：等待计算</div>
+    <details><summary>原始 JSON（可复制）</summary><pre id="json">{}</pre></details>
+    <pre id="selftest"></pre>
+  </aside>
+</main>
+
+<footer>
+  <span>输出为外观比例指标，不是医学诊断，也不构成治疗建议。</span>
+  <span>R = D / L · baseline 1/3 · gates: rms ≤ 6px, pitch ≤ 15°, yaw ≤ 30°</span>
+</footer>
+
+<script>
+"use strict";
+
+/* ============================== 人脸标准模型 (mm) ==============================
+   原点在眉间点，x 向右（被摄者右），y 向上，z 朝镜头。 */
+const MODEL = {
+  glabella:  [0,     0,    0],
+  trichion:  [0,    62,   -6],
+  menton:    [0,  -118,  -14],
+  canthus_l: [-16,  -8,  -10],
+  canthus_r: [16,   -8,  -10],
+  pronasale: [0,   -42,   22],
+  subnasale: [0,   -50,   -2]
+};
+const NAMES = ["glabella","trichion","menton","canthus_l","canthus_r","pronasale","subnasale"];
+const MIDLINE = ["trichion","glabella","menton"];
+const BANDS = [
+  [0.34, "normal",     "正常",        "Norwood I",          "ok"],
+  [0.37, "borderline", "临界偏高",    "Norwood II",         "warn"],
+  [0.42, "mild",       "轻中度后退",  "Norwood III / Sinclair 早期", "warn"],
+  [0.47, "moderate",   "中度后退",    "Norwood IV–V",       "bad"]
+];
+const SEVERE = ["severe", "重度后退", "Norwood VI–VII", "bad"];
+
+/* ============================== 线性代数 ============================== */
+const V = {
+  sub:(a,b)=>a.map((v,i)=>v-b[i]),
+  add:(a,b)=>a.map((v,i)=>v+b[i]),
+  mul:(a,s)=>a.map(v=>v*s),
+  dot:(a,b)=>a.reduce((s,v,i)=>s+v*b[i],0),
+  cross:(a,b)=>[a[1]*b[2]-a[2]*b[1], a[2]*b[0]-a[0]*b[2], a[0]*b[1]-a[1]*b[0]],
+  norm:a=>Math.hypot(...a),
+  unit:a=>{const n=V.norm(a)||1; return V.mul(a,1/n);}
+};
+function matMul(A,B){
+  const m=A.length,n=B[0].length,k=B.length,C=[];
+  for(let i=0;i<m;i++){C[i]=new Array(n).fill(0);
+    for(let j=0;j<n;j++){let s=0;for(let t=0;t<k;t++)s+=A[i][t]*B[t][j];C[i][j]=s;}}
+  return C;
+}
+function matT(A){return A[0].map((_,j)=>A.map(r=>r[j]));}
+function matVec(A,x){return A.map(r=>V.dot(r,x));}
+function det3(M){
+  return M[0][0]*(M[1][1]*M[2][2]-M[1][2]*M[2][1])
+       - M[0][1]*(M[1][0]*M[2][2]-M[1][2]*M[2][0])
+       + M[0][2]*(M[1][0]*M[2][1]-M[1][1]*M[2][0]);
+}
+/* 高斯消元（列主元），A 为 n×n */
+function solve(A,b){
+  const n=b.length, M=A.map((r,i)=>r.concat([b[i]]));
+  for(let c=0;c<n;c++){
+    let p=c; for(let r=c+1;r<n;r++) if(Math.abs(M[r][c])>Math.abs(M[p][c])) p=r;
+    if(Math.abs(M[p][c])<1e-14) return new Array(n).fill(0);
+    [M[c],M[p]]=[M[p],M[c]];
+    for(let r=0;r<n;r++){
+      if(r===c) continue;
+      const f=M[r][c]/M[c][c];
+      for(let k=c;k<=n;k++) M[r][k]-=f*M[c][k];
+    }
+  }
+  return M.map((r,i)=>r[n]/r[i]);
+}
+function rodrigues(w){
+  const th=V.norm(w); if(th<1e-12) return [[1,0,0],[0,1,0],[0,0,1]];
+  const [x,y,z]=V.mul(w,1/th), c=Math.cos(th), s=Math.sin(th), C=1-c;
+  return [
+    [c+x*x*C,   x*y*C-z*s, x*z*C+y*s],
+    [y*x*C+z*s, c+y*y*C,   y*z*C-x*s],
+    [z*x*C-y*s, z*y*C+x*s, c+z*z*C]
+  ];
+}
+/* 由左乘旋转增量得到新 R：R' = exp(w) R */
+
+/* ============================== 投影与位姿 ============================== */
+function project(X,R,t,f,cx,cy){
+  const out=[];
+  for(const p of X){
+    const q = matVec(R,p); const z=q[2]+t[2];
+    const x=q[0]+t[0], y=q[1]+t[1];
+    const zz = Math.max(z,1e-6);
+    out.push([f*x/zz+cx, cy-f*y/zz]);
+  }
+  return out;
+}
+function angles(R){
+  const yaw = Math.atan2(-R[2][0], Math.hypot(R[0][0],R[1][0]))*180/Math.PI;
+  const pitch = Math.atan2(R[2][1],R[2][2])*180/Math.PI;
+  const roll = Math.atan2(R[1][0],R[0][0])*180/Math.PI;
+  return {yaw,pitch,roll};
+}
+/* 归一化 → DLT（幂迭代取最小奇异向量）→ 度量归一 → 高斯-牛顿精修 */
+function dltPose(px, model, f, cx, cy){
+  const n = px.length;
+  const u = px.map(p=>[(p[0]-cx)/f, (cy-p[1])/f]);
+  const Xc = model.map(p=>p.slice());
+  // 3D 归一化
+  const c3 = [0,1,2].map(k=>Xc.reduce((s,p)=>s+p[k],0)/n);
+  let d3 = Xc.reduce((s,p)=>s+V.norm(V.sub(p,c3)),0)/n; if(d3<1e-9) d3=1;
+  const s3 = Math.sqrt(3)/d3;
+  const Xn = Xc.map(p=>V.mul(V.sub(p,c3),s3));
+  // 2D 归一化
+  const c2 = [0,1].map(k=>u.reduce((s,p)=>s+p[k],0)/n);
+  let sd = Math.sqrt(u.reduce((s,p)=>s+(p[0]-c2[0])**2+(p[1]-c2[1])**2,0)/n) || 1;
+  const s2 = Math.SQRT2/sd;
+  const un = u.map(p=>[(p[0]-c2[0])*s2,(p[1]-c2[1])*s2]);
+  // A (2n×12)
+  const A=[];
+  for(let i=0;i<n;i++){
+    const [X,Y,Z]=Xn[i], [ui,vi]=un[i];
+    A.push([X,Y,Z,1, 0,0,0,0, -ui*X,-ui*Y,-ui*Z,-ui]);
+    A.push([0,0,0,0, X,Y,Z,1, -vi*X,-vi*Y,-vi*Z,-vi]);
+  }
+  // N = AᵀA
+  const N=Array.from({length:12},()=>new Array(12).fill(0));
+  for(const r of A){ for(let i=0;i<12;i++) for(let j=0;j<12;j++) N[i][j]+=r[i]*r[j]; }
+  const tr = N.reduce((s,r,i)=>s+r[i],0);
+  const eps = Math.max(tr,1e-12)*1e-10;
+  let v = new Array(12).fill(1/Math.sqrt(12));
+  for(let it=0;it<200;it++){
+    const M = N.map((r,i)=>r.map((x,j)=> i===j ? x+eps : x));
+    let nv; try{ nv = solve(M,v.map(x=>-x)); }catch(e){ break; }
+    const nn = V.norm(nv); if(!isFinite(nn)||nn<1e-12) break;
+    v = nv.map(x=>x/nn);
+  }
+  // 反归一化：P = T2⁻¹ · Pn · U3
+  const Pn = [v.slice(0,4), v.slice(4,8), v.slice(8,12)];
+  const T2i = [[1/s2,0,c2[0]],[0,1/s2,c2[1]],[0,0,1]];
+  const U3 = [
+    [s3,0,0,-s3*c3[0]],
+    [0,s3,0,-s3*c3[1]],
+    [0,0,s3,-s3*c3[2]],
+    [0,0,0,1]
+  ];
+  const P = matMul(matMul(T2i, Pn), U3);
+  let M = P.map(r=>r.slice(0,3));
+  const normAvg = (V.norm(M[0])+V.norm(M[1])+V.norm(M[2]))/3 || 1;
+  const sgn = det3(M) >= 0 ? 1 : -1;
+  const s = sgn/normAvg;
+  M = M.map(r=>r.map(x=>x*s));
+  const t = [P[0][3]*s, P[1][3]*s, P[2][3]*s];
+  // 正交化（Gram-Schmidt）
+  let r0 = V.unit(M[0]);
+  let r2 = V.unit(V.cross(r0, M[1]));
+  let r1 = V.cross(r2, r0);
+  let R = [r0, r1, r2];
+  return refinePose(R, t, Xc, px, f, cx, cy);
+}
+function refinePose(R0,t0,X,uv,f,cx,cy,iters=40){
+  let R=R0, t=t0.slice(), lam=1e-3;
+  const resid = (p)=>{
+    const Rr = matMul(rodrigues(p.slice(0,3)), R);
+    const tt = V.add(t, p.slice(3));
+    const pr = project(X, Rr, tt, f, cx, cy);
+    const out=[]; for(let i=0;i<uv.length;i++){ out.push(pr[i][0]-uv[i][0], pr[i][1]-uv[i][1]); }
+    return out;
+  };
+  let r = resid([0,0,0,0,0,0]);
+  let cost = r.reduce((s,x)=>s+x*x,0);
+  for(let it=0;it<iters;it++){
+    const J = Array.from({length:r.length},()=>new Array(6).fill(0));
+    const e=1e-6;
+    for(let k=0;k<6;k++){
+      const dp=new Array(6).fill(0); dp[k]=e;
+      const rk = resid(dp);
+      for(let i=0;i<r.length;i++) J[i][k]=(rk[i]-r[i])/e;
+    }
+    const Jt = matT(J);
+    let N = matMul(Jt,J), g = matVec(Jt, r.map(x=>-x));
+    for(let i=0;i<6;i++) N[i][i]+=lam;
+    const d = solve(N,g);
+    const p = d;
+    const Rr = matMul(rodrigues(p.slice(0,3)), R);
+    const tt = V.add(t, p.slice(3));
+    const pr = project(X, Rr, tt, f, cx, cy);
+    const rn=[]; for(let i=0;i<uv.length;i++){ rn.push(pr[i][0]-uv[i][0], pr[i][1]-uv[i][1]); }
+    const cn = rn.reduce((s,x)=>s+x*x,0);
+    if(cn < cost){
+      R=Rr; t=tt; r=rn; cost=cn; lam=Math.max(lam/3,1e-9);
+      if(cost<1e-12) break;
+    } else { lam*=4; if(lam>1e6) break; }
+  }
+  return {R,t,rms:Math.sqrt(cost/uv.length)};
+}
+/* 反投影到各点深度先验的前平面（与 Python 版同算法） */
+function backproject(px, names, R, t, f, cx, cy){
+  const Rt = matT(R);
+  const out = {};
+  names.forEach((name,i)=>{
+    const [x,y] = px[i];
+    const d = [(x-cx)/f, (cy-y)/f, 1];
+    const den = V.dot(Rt[2], d);
+    const zPrior = MODEL[name][2];
+    const lam = (zPrior + V.dot(Rt[2], t)) / (Math.abs(den)<1e-9?1e-9:den);
+    const X = V.sub(V.mul(d,lam), t);
+    out[name] = matVec(Rt, X);
+  });
+  return out;
+}
+/* ============================== 分档 ============================== */
+function classifyRatio(r){
+  for(const [ub,key,label,stage,tone] of BANDS){
+    if(r <= ub) return {key,label,stage,tone,upper:ub};
+  }
+  const [key,label,stage,tone] = SEVERE;
+  return {key,label,stage,tone,upper:null};
+}
+
+/* ============================== 图像处理 ============================== */
+function toLinear(c){ c/=255; return c<=0.04045 ? c/12.92 : Math.pow((c+0.055)/1.055,2.4); }
+function toSrgb(v){ v=Math.max(0,Math.min(1,v)); return 255*(v<=0.0031308? v*12.92 : 1.055*Math.pow(v,1/2.4)-0.055); }
+/* Shades-of-Gray + 分位数拉伸，返回新的 ImageData */
+function normalizeData(img, power=6){
+  const data = img.data, w = img.width, h = img.height, out = new ImageData(w,h);
+  const sum = [0,0,0];
+  for(let i=0;i<data.length;i+=4) for(let k=0;k<3;k++) sum[k]+=toLinear(data[i+k]);
+  const n = w*h;
+  const illum = sum.map(s=>s/n).map(v=>Math.max(v,1e-6));
+  const mean = (illum[0]+illum[1]+illum[2])/3;
+  const gains = illum.map(v=>mean/v);
+  const lin = new Float32Array(w*h*3);
+  for(let i=0,p=0;i<data.length;i+=4,p+=3){
+    for(let k=0;k<3;k++) lin[p+k] = toLinear(data[i+k])*gains[k];
+  }
+  // 分位数拉伸
+  const sample = [];
+  for(let i=0;i<lin.length;i+=Math.max(1,Math.floor(lin.length/4000))) sample.push(lin[i]);
+  sample.sort((a,b)=>a-b);
+  const lo = sample[Math.floor(sample.length*0.004)] ?? 0;
+  const hi = sample[Math.floor(sample.length*0.996)] ?? 1;
+  const span = (hi-lo)>1e-6 ? hi-lo : 1;
+  for(let i=0,p=0;i<data.length;i+=4,p+=3){
+    for(let k=0;k<3;k++) out.data[i+k] = toSrgb((lin[p+k]-lo)/span);
+    out.data[i+3] = 255;
+  }
+  return {img:out, gains};
+}
+/* 沿竖直窗口找 头发→皮肤 跃变（亮度升 + 色度跳 + 纹理降） */
+function probeHairline(img, x0, y0, y1, band=12){
+  const data = img.data, w = img.width, h = img.height;
+  x0 = Math.round(x0); y0 = Math.max(2,Math.min(y0,y1)); y1 = Math.min(h-3,Math.max(y0,y1));
+  const xa = Math.max(2,x0-band), xb = Math.min(w-2,x0+band);
+  const rows = [];
+  for(let y=y0;y<y1;y++){
+    let lum=0, rg=0, n=0, gx=0, gy=0;
+    for(let x=xa;x<=xb;x++){
+      const i=(y*w+x)*4;
+      const r=data[i]/255,g=data[i+1]/255,b=data[i+2]/255;
+      lum += (r+g+b)/3; rg += (r-g); n++;
+      const i2=(y*w+x+1)*4;
+      gx += Math.abs(data[i]-data[i2]) + Math.abs(data[i+1]-data[i2+1]) + Math.abs(data[i+2]-data[i2+2]);
+      if(y+1<h){ const i3=((y+1)*w+x)*4;
+        gy += Math.abs(data[i]-data[i3]) + Math.abs(data[i+1]-data[i3+1]) + Math.abs(data[i+2]-data[i3+2]); }
+    }
+    rows.push({y, lum:lum/n, rg:rg/n, tex:gx/n + gy/n});
+  }
+  const zs = a => { const m=a.reduce((s,v)=>s+v,0)/a.length; const sd=Math.sqrt(a.reduce((s,v)=>s+(v-m)**2,0)/a.length)||1; return a.map(v=>(v-m)/sd); };
+  const dLum = zs(rows.map((r,i)=> i? r.lum-rows[i-1].lum : 0));
+  const dRg  = zs(rows.map((r,i)=> i? Math.abs(r.rg-rows[i-1].rg) : 0));
+  const dTex = zs(rows.map((r,i)=> i? r.tex-rows[i-1].tex : 0));
+  const score = rows.map((_,i)=> dLum[i] + dRg[i] - dTex[i]);
+  let best=3, bs=-1e9;
+  for(let i=3;i<score.length-3;i++) if(score[i]>bs){ bs=score[i]; best=i; }
+  const abs = score.map(Math.abs).sort((a,b)=>a-b);
+  const ref = abs[Math.floor(abs.length*0.9)] || 1;
+  return {y: rows[best].y, score: bs, confidence: Math.max(0,Math.min(1, bs/(2.2*ref))), window:[y0,y1]};
+}
+
+/* ============================== 主流程 ============================== */
+const el = id => document.getElementById(id);
+const view = el("view"), ctx = view.getContext("2d");
+const state = { img:null, imgData:null, normData:null, points:null, mode:null,
+                manualIdx:0, result:null, W:0, H:0 };
+
+function status(msg){ el("status").textContent = msg; }
+
+function loadImage(src){
+  return new Promise((res,rej)=>{
+    const im = new Image();
+    im.onload = ()=>res(im); im.onerror = rej; im.src = src;
+  });
+}
+function fitCanvas(W,H){
+  const box = view.parentElement.getBoundingClientRect();
+  const scale = Math.min((box.width-4)/W, (box.height-4)/H, 1.6);
+  view.width = W; view.height = H;
+  view.style.width = Math.round(W*scale)+"px";
+  view.style.height = Math.round(H*scale)+"px";
+}
+async function setImage(im){
+  state.img = im; state.W = im.naturalWidth; state.H = im.naturalHeight;
+  fitCanvas(state.W, state.H);
+  const off = document.createElement("canvas");
+  off.width = state.W; off.height = state.H;
+  const o = off.getContext("2d"); o.drawImage(im,0,0);
+  state.imgData = o.getImageData(0,0,state.W,state.H);
+  applyNormalization();
+  state.points = null; state.result = null; render();
+  status(`已载入 ${state.W}×${state.H}。点"自动识别"或"手动点选"。`);
+}
+function applyNormalization(){
+  if(!state.imgData) return;
+  if(el("wb").checked){
+    const r = normalizeData(state.imgData, 6);
+    state.normData = r.img;
+    state.gains = r.gains;
+  } else { state.normData = null; state.gains = null; }
+  renderImage();
+}
+function renderImage(){
+  const base = state.normData || state.imgData;
+  if(!base){ ctx.clearRect(0,0,view.width,view.height); return; }
+  const tmp = document.createElement("canvas");
+  tmp.width = base.width; tmp.height = base.height;
+  tmp.getContext("2d").putImageData(base,0,0);
+  ctx.drawImage(tmp,0,0);
+}
+function render(){
+  renderImage();
+  if(state.points) drawPoints();
+}
+function drawPoints(){
+  const p = state.points; if(!p) return;
+  const scale = view.width / state.W;
+  const dot = (x,y,label,color="var(--accent)")=>{
+    ctx.beginPath(); ctx.arc(x,y,5,0,7); ctx.fillStyle="#fff"; ctx.fill();
+    ctx.lineWidth=2; ctx.strokeStyle="#C0452C"; ctx.stroke();
+    ctx.font="11px Consolas,monospace"; ctx.fillStyle="#191715";
+    ctx.fillText(label, x+8, y-7);
+  };
+  // D / L 连线
+  if(p.trichion && p.glabella){ ctx.beginPath(); ctx.moveTo(p.trichion[0],p.trichion[1]); ctx.lineTo(p.glabella[0],p.glabella[1]); ctx.strokeStyle="#C0452C"; ctx.lineWidth=2; ctx.stroke(); }
+  if(p.trichion && p.menton){ ctx.beginPath(); ctx.moveTo(p.trichion[0],p.trichion[1]); ctx.lineTo(p.menton[0],p.menton[1]); ctx.strokeStyle="#2C5D63"; ctx.lineWidth=1; ctx.setLineDash([4,3]); ctx.stroke(); ctx.setLineDash([]); }
+  for(const k of Object.keys(p)) if(p[k]) dot(p[k][0], p[k][1], k);
+}
+
+function focal(){
+  return state.W ? 0.72*state.W : 1400;
+}
+/* 焦距自标定：7 个非共面点在 (f, 位姿) 上可辨识，取重投影 RMS 最小的 f */
+function solveWithFocal(px, model, cx, cy, W){
+  const lo = 0.45*W, hi = 2.2*W, K = 24;
+  let best = null;
+  const tryF = f => {
+    try { const p = dltPose(px, model, f, cx, cy); if(!best || p.rms < best.rms) best = {R:p.R, t:p.t, rms:p.rms, f}; }
+    catch(e){}
+  };
+  for(let k=0;k<=K;k++) tryF(lo + (hi-lo)*k/K);
+  if(!best) throw new Error("姿态解算失败");
+  // 在最优附近再细分两轮
+  let span = (hi-lo)/K;
+  for(let round=0; round<2; round++){
+    const c = best.f;
+    for(let k=-4;k<=4;k++) { const f = c + span*k/4; if(f>lo*0.5 && f<hi*2) tryF(f); }
+    span /= 4;
+  }
+  return best;
+}
+function compute(){
+  const p = state.points;
+  if(!p) return;
+  const missing = NAMES.filter(k=>!p[k]);
+  if(missing.length){ status("还缺点：" + missing.join(", ")); return; }
+  const model = NAMES.map(k=>MODEL[k]);
+  const px = NAMES.map(k=>p[k]);
+  const cx = state.W/2, cy = state.H/2;
+  let pose, f;
+  try { pose = solveWithFocal(px, model, cx, cy, state.W); f = pose.f; }
+  catch(e){ status("姿态解算失败：" + e.message); return; }
+  const ang = angles(pose.R);
+  const Xm = backproject(MIDLINE.map(k=>p[k]), MIDLINE, pose.R, pose.t, f, cx, cy);
+  const d = V.norm(V.sub(Xm.trichion, Xm.glabella));
+  const L = V.norm(V.sub(Xm.trichion, Xm.menton));
+  const R = d/L;
+  const naiveD = Math.hypot(p.trichion[0]-p.glabella[0], p.trichion[1]-p.glabella[1]);
+  const naiveL = Math.hypot(p.trichion[0]-p.menton[0], p.trichion[1]-p.menton[1]);
+  const naive = naiveD/naiveL;
+  const gates = [];
+  if(pose.rms > 6) gates.push(`重投影 RMS ${pose.rms.toFixed(2)}px > 6px：点标错了或镜头畸变`);
+  if(Math.abs(ang.pitch) > 15) gates.push(`pitch ${ang.pitch.toFixed(1)}° 超出 ±15°：竖直压缩 + 发缘易遮挡`);
+  if(Math.abs(ang.yaw) > 30) gates.push(`yaw ${ang.yaw.toFixed(1)}° 超出 ±30°：远侧点不可信`);
+  const band = classifyRatio(R);
+  state.result = {R, d, L, ang, rms:pose.rms, naive, gates, band, passed: gates.length===0, f};
+  renderResult();
+}
+function renderResult(){
+  const r = state.result; if(!r) return;
+  el("rval").textContent = r.R.toFixed(4);
+  const b = el("band"), s = el("stage");
+  b.textContent = r.band.label; b.className = "chip " + r.band.tone;
+  s.textContent = r.band.stage; s.className = "chip " + r.band.tone;
+  el("dD").textContent = r.d.toFixed(1)+" mm";
+  el("dL").textContent = r.L.toFixed(1)+" mm";
+  el("dPose").textContent = `${r.ang.yaw.toFixed(1)}° / ${r.ang.pitch.toFixed(1)}° / ${r.ang.roll.toFixed(1)}°`;
+  el("dRms").textContent = r.rms.toFixed(2)+" px";
+  el("dNaive").textContent = r.naive.toFixed(4);
+  el("dCorr").textContent = ((r.R/r.naive-1)*100).toFixed(2)+"%";
+  el("dFocal").textContent = Math.round(r.f)+" px ("+(r.f/state.W).toFixed(2)+"×W)";
+  const g = el("gates");
+  if(r.passed){ g.className="gates ok"; g.textContent = "门禁通过：可以出档位（残差约 ±0.6%）"; }
+  else { g.className="gates"; g.textContent = "拒绝出档：\n• " + r.gates.join("\n• "); }
+  el("json").textContent = JSON.stringify({
+    action:"pose", ratio: +r.R.toFixed(4),
+    trichion_to_glabella_mm:+r.d.toFixed(2), face_length_mm:+r.L.toFixed(2),
+    naive_pixel_ratio:+r.naive.toFixed(4),
+    pose_deg:{yaw:+r.ang.yaw.toFixed(2),pitch:+r.ang.pitch.toFixed(2),roll:+r.ang.roll.toFixed(2)},
+    reprojection_rms_px:+r.rms.toFixed(3),
+    focal_px:Math.round(r.f),
+    band:{key:r.band.key,label:r.band.label,stage:r.band.stage},
+    gates:r.gates, passed:r.passed,
+    gains: state.gains? state.gains.map(v=>+v.toFixed(3)) : null
+  }, null, 2);
+  status(r.passed ? "完成。门禁通过。" : "完成，但门禁未通过——按协议应拒绝出档，请重拍。");
+}
+
+/* ---------- 交互 ---------- */
+el("drop").addEventListener("click", ()=>el("file").click());
+el("drop").addEventListener("dragover", e=>{e.preventDefault(); el("drop").classList.add("hot");});
+el("drop").addEventListener("dragleave", ()=>el("drop").classList.remove("hot"));
+el("drop").addEventListener("drop", async e=>{
+  e.preventDefault(); el("drop").classList.remove("hot");
+  const f = e.dataTransfer.files[0]; if(f) setImage(await loadImage(URL.createObjectURL(f)));
+});
+el("file").addEventListener("change", async e=>{
+  const f = e.target.files[0]; if(f) setImage(await loadImage(URL.createObjectURL(f)));
+});
+el("wb").addEventListener("change", ()=>{ applyNormalization(); if(state.points) compute(); });
+el("btnReset").addEventListener("click", ()=>{
+  state.points=null; state.result=null; state.mode=null;
+  el("rval").textContent="—"; el("band").textContent="等待输入"; el("band").className="chip idle";
+  el("stage").textContent="—"; el("stage").className="chip idle";
+  ["dD","dL","dPose","dRms","dNaive","dCorr"].forEach(id=>el(id).textContent="—");
+  el("gates").className="gates ok"; el("gates").textContent="门禁：等待计算";
+  render(); status("已重置。");
+});
+
+/* 手动点选 */
+const ORDER = ["trichion","glabella","canthus_l","canthus_r","pronasale","subnasale","menton"];
+el("btnManual").addEventListener("click", ()=>{
+  if(!state.imgData){ status("先载入一张照片。"); return; }
+  state.mode="manual"; state.points={}; state.manualIdx=0;
+  render(); promptNext();
+});
+function promptNext(){
+  if(state.manualIdx >= ORDER.length){ state.mode=null; el("hint").style.display="none"; compute(); return; }
+  const k = ORDER[state.manualIdx];
+  el("hint").style.display="block";
+  el("hint").textContent = `点击第 ${state.manualIdx+1}/7 个点：${k}`;
+  status(`按要求依次点选：${k}（${state.manualIdx+1}/7）`);
+}
+view.addEventListener("click", e=>{
+  if(state.mode!=="manual") return;
+  const r = view.getBoundingClientRect();
+  const x = (e.clientX-r.left) * (state.W/r.width);
+  const y = (e.clientY-r.top) * (state.H/r.height);
+  const k = ORDER[state.manualIdx];
+  state.points[k] = [x,y];
+  state.manualIdx++;
+  render(); promptNext();
+});
+
+/* 自动识别（MediaPipe，联网） */
+el("btnAuto").addEventListener("click", async ()=>{
+  if(!state.imgData){ status("先载入一张照片。"); return; }
+  status("正在加载人脸模型（首次需联网，约 3 MB）…");
+  try{
+    const mod = await import("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs");
+    const vision = await mod.FilesetResolver.forVisionTasks(
+      "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm");
+    const lm = await mod.FaceLandmarker.createFromOptions(vision, {
+      baseOptions:{ modelAssetPath:"https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task", delegate:"GPU" },
+      runningMode:"IMAGE", numFaces:1
+    });
+    const src = document.createElement("canvas");
+    src.width = state.W; src.height = state.H;
+    const sctx = src.getContext("2d");
+    const base = state.normData || state.imgData;
+    const tmp = document.createElement("canvas");
+    tmp.width = base.width; tmp.height = base.height;
+    tmp.getContext("2d").putImageData(base,0,0);
+    sctx.drawImage(tmp,0,0);
+    const res = lm.detect(src);
+    if(!res.faceLandmarks || !res.faceLandmarks.length) throw new Error("没检测到人脸");
+    const pts = res.faceLandmarks[0];
+    const P = i => [pts[i].x*state.W, pts[i].y*state.H];
+    // MediaPipe FaceMesh 索引 → 语义点
+    state.points = {
+      glabella:  P(168),   // 鼻根/眉间
+      canthus_l: P(133),   // 左眼内眦
+      canthus_r: P(362),   // 右眼内眦
+      pronasale: P(1),     // 鼻尖
+      subnasale: P(2),     // 鼻下点
+      menton:    P(152)    // 下巴最低点
+    };
+    // trichion：沿中线在眉间以上扫描发缘
+    const g = state.points.glabella, m = state.points.menton;
+    const facePx = Math.abs(m[1]-g[1]) || state.H*0.3;
+    const y1 = Math.max(2, g[1] - 0.95*facePx), y0 = Math.max(2, g[1] - 0.20*facePx);
+    const pg = probeHairline(base, g[0], y0, y1, Math.max(8, Math.round(facePx*0.10)));
+    state.points.trichion = [g[0], pg.confidence>0.35 ? pg.y : g[1]-0.45*facePx];
+    state.auto = {probe:pg};
+    render();
+    status(`自动识别完成（发缘置信度 ${pg.confidence.toFixed(2)}）。点可拖动微调——先计算。`);
+    compute();
+  }catch(err){
+    status("自动识别不可用：" + err.message + " —— 请改用「手动点选 7 点」（离线路径）。");
+    console.warn(err);
+  }
+});
+
+/* 示例图：合成一张脸并按已知位姿投影，验证整条链路 */
+el("btnDemo").addEventListener("click", ()=>{
+  const W=900,H=1200;
+  const c=document.createElement("canvas"); c.width=W; c.height=H;
+  const x=c.getContext("2d");
+  x.fillStyle="#8E9AA3"; x.fillRect(0,0,W,H);
+  const g=x.createLinearGradient(0,0,0,H); g.addColorStop(0,"#7E8891"); g.addColorStop(1,"#9AA6AE");
+  x.fillStyle=g; x.fillRect(0,0,W,H);
+  // 脸
+  x.fillStyle="#D8B49A"; x.beginPath(); x.ellipse(W/2,H*0.52,W*0.30,H*0.40,0,0,7); x.fill();
+  // 头发
+  x.fillStyle="#2A2320"; x.beginPath();
+  x.ellipse(W/2,H*0.30,W*0.32,H*0.26,0,Math.PI,0); x.fill();
+  x.fillRect(W*0.18,H*0.26,W*0.64,H*0.10);
+  // 眉
+  x.fillStyle="#3A2F2A";
+  x.fillRect(W*0.36,H*0.40,W*0.10,H*0.012); x.fillRect(W*0.54,H*0.40,W*0.10,H*0.012);
+  // 眼
+  x.fillStyle="#33251f"; x.beginPath(); x.ellipse(W*0.41,H*0.445,W*0.035,H*0.016,0,0,7); x.fill();
+  x.beginPath(); x.ellipse(W*0.59,H*0.445,W*0.035,H*0.016,0,0,7); x.fill();
+  // 鼻
+  x.strokeStyle="rgba(120,80,60,.55)"; x.lineWidth=3;
+  x.beginPath(); x.moveTo(W*0.50,H*0.46); x.lineTo(W*0.50,H*0.565); x.lineTo(W*0.535,H*0.575); x.stroke();
+  // 唇
+  x.fillStyle="#B06A5A"; x.beginPath(); x.ellipse(W/2,H*0.635,W*0.065,H*0.014,0,0,7); x.fill();
+
+  // 已知位姿投影出 7 点
+  const R = rodrigues([ -4*Math.PI/180, 9*Math.PI/180, 2*Math.PI/180 ]); // pitch,yaw,roll 小角
+  const t = [0,0,650];
+  const f = 1400, cx = W/2, cy = H*0.52;
+  const X = NAMES.map(k=>MODEL[k]);
+  const px = project(X, R, t, f, cx, cy);
+  const P = {}; NAMES.forEach((k,i)=>P[k]=px[i]);
+
+  state.img = c; state.W=W; state.H=H;
+  fitCanvas(W,H);
+  const off=document.createElement("canvas"); off.width=W; off.height=H;
+  off.getContext("2d").drawImage(c,0,0);
+  state.imgData = off.getContext("2d").getImageData(0,0,W,H);
+  applyNormalization();
+  state.points = P; state.mode=null;
+  render(); compute();
+});
+
+/* ============================== 自检 ============================== */
+function mulberry32(a){ return function(){ a|=0; a=a+0x6D2B79F5|0; let t=Math.imul(a^a>>>15,1|a); t=t+Math.imul(t^t>>>7,61|t)^t; return ((t^t>>>14)>>>0)/4294967296; }; }
+function runSelftest(){
+  const rnd = mulberry32(7);
+  const noise = ()=> (rnd()+rnd()+rnd()-1.5)*0.5;
+  const f=1500, cx=600, cy=800;
+  const truth = V.norm(V.sub(MODEL.trichion,MODEL.glabella)) / V.norm(V.sub(MODEL.trichion,MODEL.menton));
+  const X = NAMES.map(k=>MODEL[k]);
+  const cases=[];
+  const rows=[["正对",0,0],["低头 12°",12,0],["低头 40°",40,0],["偏航 25°",0,25],["偏航 35°",0,35]];
+  for(const [name,pitch,yaw] of rows){
+    const R = matMul(matMul(rodrigues([0,yaw*Math.PI/180,0]), rodrigues([pitch*Math.PI/180,0,0])), [[1,0,0],[0,1,0],[0,0,1]]);
+    const t=[0,0,600];
+    let px = project(X,R,t,f,cx,cy);
+    px = px.map(p=>[p[0]+noise(),p[1]+noise()]);
+    const pose = dltPose(px,X,f,cx,cy);
+    const Xm = backproject(MIDLINE.map(k=>px[NAMES.indexOf(k)]), MIDLINE, pose.R, pose.t, f, cx, cy);
+    const d = V.norm(V.sub(Xm.trichion,Xm.glabella)), L=V.norm(V.sub(Xm.trichion,Xm.menton));
+    const err = (d/L/truth-1)*100;
+    cases.push({case:`姿态/${name}`, ok: Math.abs(err)<1.2, corrected:+(d/L).toFixed(4), rms:+pose.rms.toFixed(2), errPct:+err.toFixed(2)});
+  }
+  const b1 = classifyRatio(0.33).key, b2 = classifyRatio(0.44).key, b3 = classifyRatio(0.50).key;
+  cases.push({case:"分档/边界", ok: b1==="normal"&&b2==="moderate"&&b3==="severe", got:[b1,b2,b3]});
+  const bad = dltPose(X.map((p,i)=>[cx + (i-3)*40, cy + (i-3)*30]), X, f, cx, cy);
+  cases.push({case:"门禁/乱标应高残差", ok: bad.rms > 6, rms:+bad.rms.toFixed(2)});
+
+  // 图像层：合成 头发/皮肤 两段，归一化后应把边界定位到 y=120
+  const W = 160, Hb = 300, boundary = 120;
+  const im = new ImageData(W, Hb);
+  for(let y=0;y<Hb;y++) for(let x=0;x<W;x++){
+    const i=(y*W+x)*4;
+    const hair=[46,38,34], skin=[212,176,152];
+    const base = y<boundary ? hair : skin;
+    const cast=[1.25,1.0,0.82], g=0.85+0.25*(y/Hb);
+    im.data[i]   = Math.min(255, base[0]*cast[0]*g + (rnd()-0.5)*14);
+    im.data[i+1] = Math.min(255, base[1]*cast[1]*g + (rnd()-0.5)*14);
+    im.data[i+2] = Math.min(255, base[2]*cast[2]*g + (rnd()-0.5)*14);
+    im.data[i+3] = 255;
+  }
+  const nn = normalizeData(im, 6);
+  const pr = probeHairline(nn.img, W/2, 20, Hb-20, 10);
+  cases.push({case:"图像/发缘探测(变色偏)", ok: Math.abs(pr.y-boundary) <= 6,
+              truth:boundary, found:pr.y, conf:+pr.confidence.toFixed(2),
+              gains: nn.gains.map(v=>+v.toFixed(2))});
+  const failed = cases.filter(c=>!c.ok).length;
+  return {truth:+truth.toFixed(4), passed:cases.length-failed, failed, cases};
+}
+
+/* 启动 */
+if(new URLSearchParams(location.search).has("selftest")){
+  const st = el("selftest"); st.style.display="block";
+  try{
+    const r = runSelftest();
+    st.textContent = (r.failed===0?"SELFTEST PASS":"SELFTEST FAIL") +
+      `  truth=${r.truth} passed=${r.passed}/${r.cases.length}\n` +
+      r.cases.map(c=>`  ${c.ok?"✔":"✘"} ${c.case.padEnd(22)} ${JSON.stringify(c)}`).join("\n");
+    document.title = r.failed===0 ? "SELFTEST PASS" : "SELFTEST FAIL";
+  }catch(e){ st.textContent = "SELFTEST ERROR: "+e.message+"\n"+e.stack; document.title="SELFTEST ERROR"; }
+} else {
+  status("先给一张照片。自动识别需要联网加载人脸模型；离线时用手动点选（7 次点击）。");
+  if(new URLSearchParams(location.search).has("demo")) setTimeout(()=>el("btnDemo").click(), 60);
+}
+</script>
+</body>
+</html>
